@@ -321,6 +321,35 @@ img.vis.ph{object-fit:contain!important;padding:10%;background:#FFF8EA}
 .twarn{font-weight:800;font-size:.8rem;color:#c2185b;line-height:1.2;margin-top:4px}
 .vis.fail{display:flex;align-items:center;justify-content:center;text-align:center;font-weight:800;font-size:clamp(12px,2.6vmin,34px);color:var(--ink);background:#FFF1C2;padding:6%;line-height:1.1}
 .padbtns{display:flex;gap:.6vmin}
+
+/* ---------- Dossiers ---------- */
+.libbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:6px 0 16px}
+.crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:4px;font-family:'Bungee','Arial Black',sans-serif;font-size:1.25rem}
+.crumb{border:2.5px solid transparent;background:transparent;border-radius:12px;padding:.1em .45em;cursor:pointer;font:inherit;color:var(--ink)}
+.crumb:hover{background:#fff;border-color:var(--ink)}
+.crumb.cur{background:var(--ink);color:var(--yellow);cursor:default}
+.crumb.drop,.fk.drop{outline:4px dashed var(--pink);outline-offset:3px}
+.csep{opacity:.5}
+.libact{display:flex;gap:8px;flex-wrap:wrap}
+.libact .inp{width:min(360px,70vw)}
+.fk{overflow:visible!important;position:relative;cursor:pointer;min-height:150px;display:flex;flex-direction:column;justify-content:flex-start;padding:0;background:transparent;border:0;box-shadow:none;transition:transform .15s}
+.fk:hover{transform:translateY(-3px) rotate(-.6deg)}
+.fk .ftab{width:42%;height:26px;background:var(--fc);border:3px solid var(--ink);border-bottom:0;border-radius:14px 14px 0 0;margin-left:14px}
+.fk .fbody{flex:1;background:var(--fc);border:3px solid var(--ink);border-radius:0 18px 18px 18px;box-shadow:6px 6px 0 var(--ink);padding:14px 14px 10px;min-height:132px;display:flex;flex-direction:column;gap:6px;position:relative;overflow:hidden}
+.fk .fbody::after{content:'';position:absolute;inset:auto -20px -40px auto;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.18)}
+.fk h3{margin:0;font-size:1.3rem;font-weight:800;line-height:1.15;word-break:break-word;color:#fff;text-shadow:2px 2px 0 rgba(30,27,58,.35)}
+.fk p{margin:0;font-weight:700;font-size:.92rem;color:#fff;opacity:.95}
+.fk .fact{display:flex;gap:6px;margin-top:auto;position:relative;z-index:1}
+.fk .fact .b{background:#fff}
+.gk[draggable=true]{cursor:grab}
+.gk.dragging,.fk.dragging{opacity:.4}
+.gpath{font-size:.8rem;font-weight:800;color:var(--violet);margin-top:2px}
+.tree{display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto;padding:4px}
+.tree button{text-align:left;justify-content:flex-start;white-space:normal}
+.tree button.here{background:var(--ink);color:var(--yellow)}
+.tree button[disabled]{opacity:.35}
+.fthumbs{display:flex;gap:6px;flex-wrap:wrap;position:relative;z-index:1}
+.fthumbs span{position:relative;width:52px;height:52px;border:2.5px solid var(--ink);border-radius:10px;background:#fff;overflow:hidden;display:block}
 </style>
 </head>
 <body>
@@ -355,7 +384,14 @@ img.vis.ph{object-fit:contain!important;padding:10%;background:#FFF8EA}
       <div class="step"><div class="n" style="background:var(--violet);color:#fff">4</div><img class="stepimg" data-img="step-splat" alt=""><div><h4>SPLAT !</h4><p>Clique sur la bonne carte ou appuie sur <kbd>1</kbd> <kbd>2</kbd>… pour donner le point à une équipe.</p></div></div>
     </div>
 
-    <div class="sec-title">Mes grilles <span class="chip" id="h-count">0</span></div>
+    <div class="libbar">
+      <nav class="crumbs" id="h-crumbs"></nav>
+      <div class="libact">
+        <input class="inp" id="h-search" placeholder="🔍 Chercher une grille dans tous les dossiers…">
+        <button class="b b-yellow" id="h-newfolder">＋ Dossier</button>
+      </div>
+    </div>
+    <span class="chip hidden" id="h-count">0</span>
     <div class="glist" id="h-list"></div>
     <p class="foot">SWAT IT! est gratuit. Tes grilles restent sur cet appareil, dans ce navigateur : pense à les sauvegarder avec 💾.</p>
   </div>
@@ -802,37 +838,162 @@ function show(view){
   each(['v-home','v-edit','v-game'], function(id){ $(id).classList.toggle('on', id === view); });
   window.scrollTo(0, 0);
 }
-function renderHome(){
-  var gs = S.lib.grids.slice().sort(function(a, b){ return (b.updated || 0) - (a.updated || 0); });
-  var h = '';
-  each(gs, function(g){
-    var mos = '';
-    for(var i = 0; i < 4; i++){ mos += '<div>' + (g.cards[i] ? visualHTML(g.cards[i]) : '') + '</div>'; }
-    h += '<article class="gk" data-id="' + g.id + '">' +
-      '<div class="mosaic">' + mos + '</div>' +
-      '<div class="ginfo"><h3>' + esc(g.title) + '</h3><p>' + g.cards.length + ' carte' + (g.cards.length > 1 ? 's' : '') + ' · ' + esc(langName(g.lang)) + '</p></div>' +
-      '<div class="gact">' +
-        '<button class="b b-teal b-play" data-act="play">' + ic('play') + ' Jouer</button>' +
-        '<button class="b b-sm" data-act="edit" title="Modifier">' + ic('edit') + '</button>' +
-        '<button class="b b-sm" data-act="dup" title="Dupliquer">' + ic('dup') + '</button>' +
-        '<button class="b b-sm" data-act="share" title="Lien de partage">' + ic('link') + '</button>' +
-        '<button class="b b-sm" data-act="export" title="Télécharger la grille">' + ic('download') + '</button>' +
-        '<button class="b b-sm" data-act="del" title="Supprimer">' + ic('trash') + '</button>' +
-      '</div></article>';
+/* ---------- Dossiers ---------- */
+var FOLDER_COLORS = ['#7B5CFF','#2EC4B6','#FF5FA2','#FF8C42','#3A86FF','#9BE15D','#FFB020'];
+function folders(){ if(!S.lib.folders){ S.lib.folders = []; } return S.lib.folders; }
+function findFolder(id){ var f = folders(), i; for(i = 0; i < f.length; i++){ if(f[i].id === id){ return f[i]; } } return null; }
+function curFolder(){ var c = S.settings.curFolder || null; if(c && !findFolder(c)){ c = null; } return c; }
+function setFolder(id){ S.settings.curFolder = id || null; saveSettings(); $('h-search').value = ''; renderHome(); }
+function subFolders(pid){ return folders().filter(function(f){ return (f.parent || null) === (pid || null); }).sort(function(a, b){ return a.name.localeCompare(b.name, 'fr', { numeric: true }); }); }
+function gridsIn(fid){ return S.lib.grids.filter(function(g){ return (g.folder || null) === (fid || null); }); }
+function folderPath(id){ var p = [], f = findFolder(id), guard = 0; while(f && guard++ < 50){ p.unshift(f); f = findFolder(f.parent); } return p; }
+function isInside(id, ancestor){ var f = findFolder(id), guard = 0; while(f && guard++ < 50){ if(f.id === ancestor){ return true; } f = findFolder(f.parent); } return false; }
+function countDeep(fid){
+  var n = gridsIn(fid).length;
+  each(subFolders(fid), function(f){ n += countDeep(f.id); });
+  return n;
+}
+function pathLabel(fid){ var p = folderPath(fid); return p.length ? p.map(function(f){ return f.name; }).join(' › ') : 'Mes grilles'; }
+
+function gridCardHTML(g, showPath){
+  var mos = '';
+  for(var i = 0; i < 4; i++){ mos += '<div>' + (g.cards[i] ? visualHTML(g.cards[i]) : '') + '</div>'; }
+  return '<article class="gk" draggable="true" data-id="' + g.id + '">' +
+    '<div class="mosaic">' + mos + '</div>' +
+    '<div class="ginfo"><h3>' + esc(g.title) + '</h3><p>' + g.cards.length + ' carte' + (g.cards.length > 1 ? 's' : '') + ' · ' + esc(langName(g.lang)) + '</p>' +
+      (showPath ? '<div class="gpath">📁 ' + esc(pathLabel(g.folder)) + '</div>' : '') + '</div>' +
+    '<div class="gact">' +
+      '<button class="b b-teal b-play" data-act="play">' + ic('play') + ' Jouer</button>' +
+      '<button class="b b-sm" data-act="edit" title="Modifier">' + ic('edit') + '</button>' +
+      '<button class="b b-sm" data-act="move" title="Ranger dans un dossier">📁</button>' +
+      '<button class="b b-sm" data-act="dup" title="Dupliquer">' + ic('dup') + '</button>' +
+      '<button class="b b-sm" data-act="share" title="Lien de partage">' + ic('link') + '</button>' +
+      '<button class="b b-sm" data-act="export" title="Télécharger la grille">' + ic('download') + '</button>' +
+      '<button class="b b-sm" data-act="del" title="Supprimer">' + ic('trash') + '</button>' +
+    '</div></article>';
+}
+function folderCardHTML(f){
+  var nSub = subFolders(f.id).length, nG = countDeep(f.id), th = '', seen = 0;
+  (function collect(fid){
+    each(gridsIn(fid), function(g){ if(seen < 4 && g.cards[0]){ th += '<span>' + visualHTML(g.cards[0]) + '</span>'; seen++; } });
+    each(subFolders(fid), function(sf){ if(seen < 4){ collect(sf.id); } });
+  })(f.id);
+  return '<article class="gk fk" draggable="true" data-fid="' + f.id + '" style="--fc:' + (f.color || FOLDER_COLORS[0]) + '">' +
+    '<div class="ftab"></div><div class="fbody">' +
+      '<h3>📁 ' + esc(f.name) + '</h3>' +
+      '<p>' + nG + ' grille' + (nG > 1 ? 's' : '') + (nSub ? ' · ' + nSub + ' sous-dossier' + (nSub > 1 ? 's' : '') : '') + '</p>' +
+      (th ? '<div class="fthumbs">' + th + '</div>' : '') +
+      '<div class="fact">' +
+        '<button class="b b-sm" data-fact="rename" title="Renommer">' + ic('edit') + '</button>' +
+        '<button class="b b-sm" data-fact="move" title="Déplacer le dossier">📁</button>' +
+        '<button class="b b-sm" data-fact="del" title="Supprimer le dossier">' + ic('trash') + '</button>' +
+      '</div></div></article>';
+}
+function renderCrumbs(cur){
+  var h = '<button class="crumb' + (cur ? '' : ' cur') + '" data-crumb="">🏠 Mes grilles</button>';
+  each(folderPath(cur), function(f, i, arr){
+    h += '<span class="csep">›</span><button class="crumb' + (f.id === cur ? ' cur' : '') + '" data-crumb="' + f.id + '">' + esc(f.name) + '</button>';
   });
-  if(!gs.length){ h += '<div class="emptylib">' + im('empty-sleep') + '<div>Aucune grille pour l\'instant… la mouche fait la sieste.<br>Crée ta première grille avec « ＋ Nouvelle grille » ou importe une sauvegarde.</div></div>'; }
-  h += '<div class="gk newk" id="h-newk"><div class="plus">＋</div>Nouvelle grille</div>';
+  $('h-crumbs').innerHTML = h;
+}
+function renderHome(){
+  var cur = curFolder(), q = ($('h-search').value || '').trim().toLowerCase(), h = '';
+  renderCrumbs(cur);
+  if(q){
+    var found = S.lib.grids.filter(function(g){ return g.title.toLowerCase().indexOf(q) > -1; }).sort(function(a, b){ return (b.updated || 0) - (a.updated || 0); });
+    each(found, function(g){ h += gridCardHTML(g, true); });
+    if(!found.length){ h = '<div class="emptylib">' + im('fly-search') + '<div>Aucune grille ne contient « ' + esc(q) + ' ».</div></div>'; }
+    $('h-list').innerHTML = h;
+    return;
+  }
+  var subs = subFolders(cur), gs = gridsIn(cur).sort(function(a, b){ return (b.updated || 0) - (a.updated || 0); });
+  each(subs, function(f){ h += folderCardHTML(f); });
+  each(gs, function(g){ h += gridCardHTML(g, false); });
+  if(!S.lib.grids.length && !folders().length){ h += '<div class="emptylib">' + im('empty-sleep') + '<div>Aucune grille pour l\'instant… la mouche fait la sieste.<br>Crée ta première grille avec « ＋ Nouvelle grille » ou importe une sauvegarde.</div></div>'; }
+  else if(cur && !subs.length && !gs.length){ h += '<div class="emptylib">' + im('empty-sleep') + '<div>Ce dossier est vide. Crée une grille ici, ou glisse une grille sur le nom du dossier en haut.</div></div>'; }
+  h += '<div class="gk newk" id="h-newk"><div class="plus">＋</div>Nouvelle grille' + (cur ? '<span class="hint">dans « ' + esc(findFolder(cur).name) + ' »</span>' : '') + '</div>';
   $('h-list').innerHTML = h;
   $('h-count').textContent = S.lib.grids.length;
 }
+$('h-search').addEventListener('input', renderHome);
+$('h-crumbs').addEventListener('click', function(e){
+  var c = closest(e.target, '[data-crumb]'); if(!c){ return; }
+  setFolder(c.getAttribute('data-crumb') || null);
+});
+
+/* fenêtre : nom de dossier */
+function askName(title, value, cb){
+  openModal('<div class="mh"><h2>' + esc(title) + '</h2><button class="b b-ico" data-close>✕</button></div>' +
+    '<input class="inp" id="nm-in" maxlength="40" value="' + esc(value || '') + '" placeholder="Ex : 6e, Unit 3 – Animals, Vocabulaire Halloween…">' +
+    '<div class="mfoot"><button class="b" data-close>Annuler</button><button class="b b-pink" id="nm-ok">✔ OK</button></div>');
+  var go = function(){ var v = $('nm-in').value.trim(); if(!v){ $('nm-in').focus(); return; } closeModal(); cb(v); };
+  $('nm-ok').onclick = go;
+  $('nm-in').onkeydown = function(e){ if(e.key === 'Enter'){ go(); } };
+  setTimeout(function(){ var i = $('nm-in'); if(i){ i.focus(); i.select(); } }, 50);
+}
+$('h-newfolder').onclick = function(){
+  var cur = curFolder();
+  askName(cur ? 'Nouveau sous-dossier dans « ' + findFolder(cur).name + ' »' : 'Nouveau dossier', '', function(name){
+    folders().push({ id: uid(), name: name, parent: cur, color: FOLDER_COLORS[folders().length % FOLDER_COLORS.length] });
+    saveLib(true); renderHome(); toast('📁 Dossier « ' + name + ' » créé');
+  });
+};
+/* fenêtre : choisir un dossier de destination */
+function pickFolder(title, opts, cb){
+  var h = '<div class="mh"><h2>' + esc(title) + '</h2><button class="b b-ico" data-close>✕</button></div><div class="tree">';
+  var line = function(id, name, depth){
+    var bad = opts.exclude && id && (id === opts.exclude || isInside(id, opts.exclude));
+    h += '<button class="b b-sm' + ((opts.here || null) === (id || null) ? ' here' : '') + '" data-to="' + (id || '') + '" style="margin-left:' + (depth * 22) + 'px"' + (bad ? ' disabled' : '') + '>' + (id ? '📁 ' : '🏠 ') + esc(name) + '</button>';
+  };
+  line(null, 'Mes grilles (racine)', 0);
+  (function walk(pid, depth){ each(subFolders(pid), function(f){ line(f.id, f.name, depth); walk(f.id, depth + 1); }); })(null, 1);
+  h += '</div><div class="mfoot"><button class="b" id="pf-new">＋ Nouveau dossier ici…</button><button class="b" data-close>Annuler</button></div>';
+  openModal(h);
+  $('mbox').querySelector('.tree').onclick = function(e){
+    var b = closest(e.target, '[data-to]'); if(!b || b.disabled){ return; }
+    closeModal(); cb(b.getAttribute('data-to') || null);
+  };
+  $('pf-new').onclick = function(){
+    askName('Nouveau dossier', '', function(name){
+      var f = { id: uid(), name: name, parent: curFolder(), color: FOLDER_COLORS[folders().length % FOLDER_COLORS.length] };
+      folders().push(f); saveLib(true); cb(f.id);
+    });
+  };
+}
+function moveGrid(g, to){ g.folder = to || null; saveLib(true); renderHome(); toast('📁 « ' + g.title + ' » rangée dans ' + pathLabel(to)); }
+function moveFolder(f, to){
+  if(to && (to === f.id || isInside(to, f.id))){ toast('Impossible de ranger un dossier dans lui-même'); return; }
+  f.parent = to || null; saveLib(true); renderHome(); toast('📁 Dossier déplacé dans ' + pathLabel(to));
+}
+
 $('h-list').addEventListener('click', function(e){
   if(closest(e.target, '#h-newk')){ createGrid(); return; }
+  var fk = closest(e.target, '.fk');
+  if(fk){
+    var f = findFolder(fk.getAttribute('data-fid')); if(!f){ return; }
+    var fb = closest(e.target, '[data-fact]');
+    if(!fb){ setFolder(f.id); return; }
+    var fa = fb.getAttribute('data-fact');
+    if(fa === 'rename'){ askName('Renommer le dossier', f.name, function(n){ f.name = n; saveLib(true); renderHome(); }); }
+    else if(fa === 'move'){ pickFolder('Déplacer « ' + f.name + ' » dans…', { exclude: f.id, here: f.parent }, function(to){ moveFolder(f, to); }); }
+    else if(fa === 'del'){
+      var n = countDeep(f.id), parentName = pathLabel(f.parent);
+      askConfirm('Supprimer le dossier « ' + f.name + ' » ?' + (n ? ' Ses ' + n + ' grille(s) et sous-dossiers ne sont pas effacés : ils remontent dans « ' + parentName + ' ».' : ''), '🗑️ Supprimer le dossier', function(){
+        each(gridsIn(f.id), function(g){ g.folder = f.parent || null; });
+        each(subFolders(f.id), function(sf){ sf.parent = f.parent || null; });
+        S.lib.folders = folders().filter(function(x){ return x.id !== f.id; });
+        saveLib(true); renderHome(); toast('Dossier supprimé');
+      }, true);
+    }
+    return;
+  }
   var b = closest(e.target, '[data-act]'), k = closest(e.target, '.gk');
   if(!b || !k){ return; }
   var g = findGrid(k.getAttribute('data-id')); if(!g){ return; }
   var act = b.getAttribute('data-act');
   if(act === 'play'){ openSetup(g); }
   else if(act === 'edit'){ openEditor(g); }
+  else if(act === 'move'){ pickFolder('Ranger « ' + g.title + ' » dans…', { here: g.folder }, function(to){ moveGrid(g, to); }); }
   else if(act === 'dup'){
     var c = clone(g); c.id = uid(); c.title = g.title + ' (copie)'; c.updated = Date.now();
     each(c.cards, function(x){ x.id = uid(); });
@@ -847,8 +1008,43 @@ $('h-list').addEventListener('click', function(e){
     }, true);
   }
 });
+
+/* glisser-déposer : une grille ou un dossier sur un dossier / sur le fil d'Ariane */
+var DRAG = null;
+$('v-home').addEventListener('dragstart', function(e){
+  var k = closest(e.target, '.gk[draggable=true]'); if(!k){ return; }
+  DRAG = k.getAttribute('data-fid') ? { f: k.getAttribute('data-fid') } : { g: k.getAttribute('data-id') };
+  k.classList.add('dragging');
+  try{ e.dataTransfer.setData('text/plain', 'swat'); e.dataTransfer.effectAllowed = 'move'; }catch(x){}
+});
+$('v-home').addEventListener('dragend', function(){
+  DRAG = null;
+  each(document.querySelectorAll('.dragging,.drop'), function(x){ x.classList.remove('dragging', 'drop'); });
+});
+function dropTarget(e){
+  var t = closest(e.target, '.fk') || closest(e.target, '.crumb');
+  if(!t || !DRAG){ return null; }
+  var to = t.getAttribute('data-fid') || t.getAttribute('data-crumb') || null;
+  if(DRAG.f && (to === DRAG.f || (to && isInside(to, DRAG.f)))){ return null; }
+  return { el: t, to: to };
+}
+$('v-home').addEventListener('dragover', function(e){
+  var d = dropTarget(e); if(!d){ return; }
+  e.preventDefault();
+  each(document.querySelectorAll('.drop'), function(x){ if(x !== d.el){ x.classList.remove('drop'); } });
+  d.el.classList.add('drop');
+});
+$('v-home').addEventListener('drop', function(e){
+  var d = dropTarget(e); if(!d){ return; }
+  e.preventDefault();
+  if(DRAG.g){ var g = findGrid(DRAG.g); if(g){ moveGrid(g, d.to); } }
+  else if(DRAG.f){ var f = findFolder(DRAG.f); if(f){ moveFolder(f, d.to); } }
+  DRAG = null;
+});
+
 function createGrid(){
   var g = newGrid('Nouvelle grille');
+  g.folder = curFolder();
   S.lib.grids.push(g); saveLib(true);
   openEditor(g);
   setTimeout(function(){ var t = $('e-title'); t.focus(); t.select(); }, 80);
@@ -857,7 +1053,7 @@ $('h-new').onclick = createGrid;
 $('h-exportall').onclick = function(){
   if(!S.lib.grids.length){ toast('Aucune grille à sauvegarder'); return; }
   var d = new Date();
-  downloadJSON('swat-it-sauvegarde-' + d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2) + '.json', { app: 'swat-it', v: 1, grids: S.lib.grids });
+  downloadJSON('swat-it-sauvegarde-' + d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2) + '.json', { app: 'swat-it', v: 2, folders: folders(), grids: S.lib.grids });
 };
 $('h-import').onchange = function(){
   var f = this.files[0]; this.value = '';
@@ -867,9 +1063,15 @@ $('h-import').onchange = function(){
     try{
       var d = JSON.parse(fr.result), list = d.grids || (d.cards ? [d] : null);
       if(!list || !list.length){ throw new Error('vide'); }
-      each(list, function(g){ S.lib.grids.push(normGrid(g)); });
+      var cur = curFolder(), map = {}, nf = 0;
+      each(d.folders || [], function(x){ map[x.id] = uid(); });
+      each(d.folders || [], function(x){
+        folders().push({ id: map[x.id], name: x.name || 'Dossier', parent: x.parent && map[x.parent] ? map[x.parent] : cur, color: x.color || FOLDER_COLORS[nf % FOLDER_COLORS.length] });
+        nf++;
+      });
+      each(list, function(g){ var n = normGrid(g); n.folder = g.folder && map[g.folder] ? map[g.folder] : cur; S.lib.grids.push(n); });
       saveLib(true); renderHome();
-      toast('✔ ' + list.length + ' grille' + (list.length > 1 ? 's importées' : ' importée'));
+      toast('✔ ' + list.length + ' grille' + (list.length > 1 ? 's importées' : ' importée') + (nf ? ' et ' + nf + ' dossier' + (nf > 1 ? 's' : '') : '') + ' dans ' + pathLabel(cur));
     }catch(e){ toast('⚠️ Ce fichier n\'est pas une sauvegarde SWAT IT!', 4000); }
   };
   fr.readAsText(f);
@@ -920,7 +1122,7 @@ function checkHashImport(){
   each(pack.k || [], function(k){ g.cards.push({ word: k[0], label: k[1], img: k[2], img2: k[3], emoji: k[4] }); });
   openModal('<div class="mh"><h2>📥 Grille partagée</h2></div><p>On t\'a partagé la grille <b>« ' + esc(g.title) + ' »</b> (' + g.cards.length + ' cartes). L\'ajouter à tes grilles ?</p>' +
     '<div class="mfoot"><button class="b" data-close>Non merci</button><button class="b b-pink" id="hi-yes">＋ Ajouter</button></div>');
-  $('hi-yes').onclick = function(){ S.lib.grids.push(normGrid(g)); saveLib(true); renderHome(); closeModal(); toast('✔ Grille ajoutée'); };
+  $('hi-yes').onclick = function(){ var n = normGrid(g); n.folder = curFolder(); S.lib.grids.push(n); saveLib(true); renderHome(); closeModal(); toast('✔ Grille ajoutée'); };
 }
 
 /* =========================================================
@@ -2079,6 +2281,7 @@ if(MIRROR){
         saveLib(true);
       }catch(e){}
     }
+    if(!S.lib.folders){ S.lib.folders = []; }
     renderHome();
     checkHashImport();
   });
