@@ -225,6 +225,7 @@ kbd{font-family:'Bungee','Arial Black',sans-serif;font-size:.8rem;background:#ff
 .gbot{height:12vh;min-height:64px;display:flex;align-items:center;gap:1.1vmin;padding:0 1.6vmin;border-top:.45vmin solid var(--ink);background:#fff;overflow-x:auto}
 .gbot .b{font-size:clamp(12px,2.4vmin,30px);border-width:.45vmin;box-shadow:.5vmin .5vmin 0 var(--ink);padding:1vmin 1.3vmin;border-radius:1.8vmin}
 .gbot .gnext{font-family:'Bungee','Arial Black',sans-serif;font-size:clamp(15px,3.6vmin,44px);padding:1.2vmin 4vmin;background:var(--violet);color:#fff;flex:0 0 auto}
+.gbot .gnext.alldone{opacity:.55}
 .gbot .gnext.calling{background:var(--lime);color:var(--ink)}
 .gbot .gnext.award{background:var(--ink);color:var(--yellow)}
 .gbot .sp{flex:1}
@@ -315,6 +316,11 @@ img.vis.ph{object-fit:contain!important;padding:10%;background:#FFF8EA}
 .gbot.fit3 .sp{display:none}
 .gbot.fit3 .gnext{font-size:clamp(12px,2.4vmin,32px)}
 .gbot.fit4{flex-wrap:wrap;height:auto;padding:.8vmin 1vmin;row-gap:.8vmin;overflow:visible}
+
+.tile.warn{border-color:#c2185b;box-shadow:4px 4px 0 #c2185b}
+.twarn{font-weight:800;font-size:.8rem;color:#c2185b;line-height:1.2;margin-top:4px}
+.vis.fail{display:flex;align-items:center;justify-content:center;text-align:center;font-weight:800;font-size:clamp(12px,2.6vmin,34px);color:var(--ink);background:#FFF1C2;padding:6%;line-height:1.1}
+.padbtns{display:flex;gap:.6vmin}
 </style>
 </head>
 <body>
@@ -624,9 +630,11 @@ function findGrid(id){
 /* =========================================================
    VISUELS DES CARTES
    ========================================================= */
+function playableCard(c){ return !!((c.word || c.label || c.audio) && (c.img || c.emoji)); }
+function spoken(c){ return c.word || c.label || ''; }
 function visualHTML(c){
   if(c.img){
-    return '<img class="vis" src="' + esc(c.img) + '"' + (c.img2 ? ' data-alt="' + esc(c.img2) + '"' : '') + ' alt="" draggable="false" referrerpolicy="no-referrer">';
+    return '<img class="vis" src="' + esc(c.img) + '"' + (c.img2 ? ' data-alt="' + esc(c.img2) + '"' : '') + ' data-l="' + esc(c.label || c.word || '') + '" alt="" draggable="false" referrerpolicy="no-referrer">';
   }
   if(c.emoji){
     return '<svg class="vis" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet"><text x="50" y="56" text-anchor="middle" dominant-baseline="middle" font-size="70">' + esc(c.emoji) + '</text></svg>';
@@ -639,7 +647,12 @@ document.addEventListener('error', function(e){
   if(t && t.tagName === 'IMG' && matches(t, 'img.vis')){
     var a = t.getAttribute('data-alt');
     if(a && t.getAttribute('src') !== a){ t.removeAttribute('data-alt'); t.src = a; }
-    else { t.classList.add('broken'); }
+    else {
+      var dv = document.createElement('div');
+      dv.className = 'vis fail';
+      dv.textContent = '🖼✗ ' + (t.getAttribute('data-l') || 'image introuvable');
+      if(t.parentNode){ t.parentNode.replaceChild(dv, t); }
+    }
   }
 }, true);
 
@@ -729,10 +742,10 @@ function sayCard(c, grid, cb){
     curAudio = new Audio(c.audio);
     curAudio.onended = function(){ if(cb){ cb(); } };
     var p = curAudio.play();
-    if(p && p['catch']){ p['catch'](function(){ say(c.word, grid, cb); }); }
+    if(p && p['catch']){ p['catch'](function(){ say(spoken(c), grid, cb); }); }
     return;
   }
-  say(c.word, grid, cb);
+  say(spoken(c), grid, cb);
 }
 
 /* =========================================================
@@ -958,7 +971,9 @@ function renderCards(){
   var g = S.cur, h = '';
   $('e-cards').style.setProperty('--fit', g.fit);
   each(g.cards, function(c, i){
-    h += '<div class="tile" data-i="' + i + '">' +
+    var miss = !(c.img || c.emoji) ? 'Ajoute une image 🔍' : (!(c.word || c.label || c.audio) ? 'Écris le mot à prononcer' : '');
+    h += '<div class="tile' + (miss ? ' warn' : '') + '" data-i="' + i + '">' +
+      (miss ? '<div class="twarn">⚠️ ' + miss + ' : sinon la carte ne sera pas jouée</div>' : '') +
       '<div class="tnum">' + (i + 1) + '</div>' +
       '<div class="tvis" data-act="pick">' + visualHTML(c) +
         (isGif(c.img) ? '<span class="gifb">GIF</span>' : '') +
@@ -1385,7 +1400,7 @@ $('h-help').onclick = function(){
    PRÉPARATION DE LA PARTIE
    ========================================================= */
 function defaultOpts(){
-  return { teams: 2, names: TEAM_NAMES.slice(), mode: 'audio', labels: 'after', found: 'keep', lock: false, display: 'one', padSide: 'right', shuffle: true, twice: false, autorep: 0 };
+  return { teams: 2, names: TEAM_NAMES.slice(), mode: 'audio', labels: 'after', found: 'keep', lock: false, display: 'one', padSide: 'right', padMarks: true, shuffle: true, twice: false, autorep: 0 };
 }
 function segHTML(id, opts, val){
   var h = '<div class="seg" id="' + id + '">';
@@ -1394,7 +1409,7 @@ function segHTML(id, opts, val){
 }
 function segVal(id){ var b = $(id).querySelector('button.on'); return b ? b.getAttribute('data-v') : null; }
 function openSetup(g){
-  var playable = g.cards.filter(function(c){ return (c.word || c.audio) && (c.img || c.emoji); });
+  var playable = g.cards.filter(playableCard);
   if(playable.length < 2){
     toast('Il faut au moins 2 cartes avec un mot ET une image pour jouer', 4000);
     if(S.cur !== g){ openEditor(g); }
@@ -1403,12 +1418,19 @@ function openSetup(g){
   var o = S.settings.lastOpts || defaultOpts();
   var base = defaultOpts(), k;
   for(k in base){ if(base.hasOwnProperty(k) && o[k] === undefined){ o[k] = base[k]; } }
-  var skipped = g.cards.length - playable.length;
+  var skipped = g.cards.length - playable.length, why = [];
+  each(g.cards, function(c, i){
+    if(!playableCard(c)){ why.push('carte ' + (i + 1) + (c.word || c.label ? ' « ' + (c.word || c.label) + ' »' : '') + ' : ' + (!(c.img || c.emoji) ? 'pas d\'image' : 'pas de mot')); }
+  });
   openModal('<div class="mh"><h2>🪰 ' + esc(g.title) + '</h2><button class="b b-ico" data-close>✕</button></div>' +
-    (skipped ? '<p class="hint" style="margin-top:-6px">ℹ️ ' + skipped + ' carte(s) incomplète(s) (sans mot ou sans image) ne seront pas jouées.</p>' : '') +
+    (skipped ? '<p class="hint" style="margin-top:-6px;color:#c2185b;font-weight:700">⚠️ ' + skipped + ' carte(s) ne seront pas jouées : ' + esc(why.join(' ; ')) + '. Clique sur « Modifier la grille » pour les compléter.</p>' : '') +
     '<label class="fld"><span>Affichage</span>' + segHTML('su-display', [['one','🖥 1 écran + boutons'],['mini','🖥 1 écran sans boutons'],['two','📽 2 écrans']], o.display) + '</label>' +
     '<div id="su-dhint" class="hint" style="margin:-4px 0 10px"></div>' +
-    '<label class="fld" id="su-sidewrap"><span>Boutons son du côté…</span>' + segHTML('su-side', [['left','⬅ Gauche'],['right','Droite ➡']], o.padSide) + '</label>' +
+    '<div class="opt-grid" id="su-sidewrap">' +
+      '<label class="fld"><span>Boutons son du côté…</span>' + segHTML('su-side', [['left','⬅ Gauche'],['right','Droite ➡']], o.padSide) + '</label>' +
+      '<label class="fld"><span>Repères sur les boutons son</span>' + segHTML('su-marks', [['1','✔ Oui'],['0','Neutres']], o.padMarks === false ? '0' : '1') + '</label>' +
+    '</div>' +
+    '<p class="hint" id="su-markshint" style="margin:-4px 0 10px">« Oui » : le bouton du mot en cours devient vert, et ceux des mots trouvés sont pâlis avec un ✔. « Neutres » : les boutons ne changent jamais d\'aspect. Tu peux aussi basculer pendant la partie avec le bouton 🎯 du panneau.</p>' +
     '<label class="fld"><span>Équipes</span>' + segHTML('su-teams', [[1,'Classe entière'],[2,'2'],[3,'3'],[4,'4']], o.teams) + '</label>' +
     '<div id="su-names"></div>' +
     '<div class="opt-grid">' +
@@ -1438,6 +1460,7 @@ function openSetup(g){
       : d === 'mini' ? 'Un seul écran, seulement les images : tu pilotes au clavier ou avec une télécommande (Espace, V, 1, 2…).'
       : 'Écran étendu : une 2e fenêtre « écran élèves » s\'ouvre, à glisser sur le vidéoprojecteur. Les boutons, avec les mots, restent sur ton écran.';
     $('su-sidewrap').style.display = d === 'one' ? '' : 'none';
+    $('su-markshint').style.display = d === 'one' ? '' : 'none';
   };
   dispHint();
   each($('mbox').querySelectorAll('.seg'), function(seg){
@@ -1457,7 +1480,7 @@ function openSetup(g){
     each($('mbox').querySelectorAll('.su-name'), function(inp){ o.names[+inp.getAttribute('data-t')] = inp.value.trim() || TEAM_NAMES[+inp.getAttribute('data-t')]; });
     o.teams = +segVal('su-teams'); o.mode = segVal('su-mode'); o.labels = segVal('su-labels'); o.found = segVal('su-found');
     o.shuffle = segVal('su-shuffle') === '1'; o.twice = segVal('su-twice') === '1'; o.autorep = +segVal('su-autorep'); o.lock = segVal('su-lock') === '1';
-    o.display = segVal('su-display'); o.padSide = segVal('su-side');
+    o.display = segVal('su-display'); o.padSide = segVal('su-side'); o.padMarks = segVal('su-marks') !== '0';
     S.settings.lastOpts = o; saveSettings();
     closeModal();
     ac();
@@ -1504,7 +1527,7 @@ function autoCols(n){
 function startGame(g, o, snap){
   stopSpeech(); stopConfetti();
   if(G){ clearInterval(G.tick); clearTimeout(G.rep); clearTimeout(G.flyT); }
-  var list = g.cards.filter(function(c){ return (c.word || c.audio) && (c.img || c.emoji); });
+  var list = g.cards.filter(playableCard);
   var pos = [], teams = [], i;
   for(i = 0; i < list.length; i++){ pos.push(i); }
   if(o.shuffle){ shuffle(pos); }
@@ -1584,8 +1607,8 @@ function fitBar(){
 }
 function hud(){
   var nx = $('g-next');
-  nx.classList.remove('calling', 'award');
-  if(G.phase === 'idle'){ nx.innerHTML = G.remaining.length ? ic('sound') + ' NEXT WORD' : '🏆 FIN'; }
+  nx.classList.remove('calling', 'award', 'alldone');
+  if(G.phase === 'idle'){ nx.innerHTML = ic('sound') + ' NEXT WORD'; nx.classList.toggle('alldone', !G.remaining.length); }
   else if(G.phase === 'calling'){ nx.innerHTML = ic('eye') + ' RÉPONSE'; nx.classList.add('calling'); }
   else if(G.phase === 'award'){ nx.innerHTML = '⏭ SANS POINT'; nx.classList.add('award'); }
   padState();
@@ -1634,7 +1657,7 @@ function gNext(){
   if(G.phase === 'calling'){ gReveal(); return; }
   if(G.phase === 'award'){ gAward(-1); return; }
   if(G.phase === 'end'){ return; }
-  if(!G.remaining.length){ gEnd(); return; }
+  if(!G.remaining.length){ toast('Toutes les images sont trouvées : relance un son avec les boutons 🔊, ou 🏁 pour les scores'); return; }
   var r = G.remaining;
   if(r.length > 1 && G.last > -1){ r = r.filter(function(x){ return x !== G.last; }); }
   gCall(r[Math.floor(Math.random() * r.length)]);
@@ -1723,7 +1746,9 @@ function gAward(t){
   renderTeams();
   if(t >= 0){ var tb = $('g-teams').querySelector('[data-t="' + t + '"]'); if(tb){ tb.classList.add('bump'); } }
   hud();
-  if(mode !== 'replay' && !again && !G.remaining.length){ setTimeout(function(){ if(G && !G.remaining.length && G.phase === 'idle'){ gEnd(); } }, 1300); }
+  if(mode !== 'replay' && !again && !G.remaining.length){
+    setTimeout(function(){ if(G && !G.remaining.length && G.phase === 'idle'){ setBanner('🎉 All found! · 🏁 pour les scores', 'reveal'); } }, 900);
+  }
 }
 function gUndo(){
   if(!G){ return; }
@@ -1793,7 +1818,7 @@ $('g-full').onclick = toggleFull;
 function renderPad(){
   var p = $('g-pad'), on = S.settings.pad !== false || PROJ, words = !!S.settings.padWords || PROJ, n = G.list.length;
   p.classList.toggle('off', !on);
-  var h = '<div class="padh"><div><b>🔊 Sons</b><small>' + (PROJ ? 'Pupitre : les élèves ne voient pas ce panneau' : 'Clique pour lancer un mot') + '</small></div><button class="b' + (PROJ ? ' hidden' : '') + '" id="pad-words" title="' + (words ? 'Masquer les mots (icônes seules)' : 'Afficher les mots sur les boutons') + '">' + (words ? '🙈' : '👁') + '</button></div>';
+  var h = '<div class="padh"><div><b>🔊 Sons</b><small>' + (PROJ ? 'Pupitre : les élèves ne voient pas ce panneau' : 'Clique pour lancer un mot') + '</small></div><span class="padbtns"><button class="b" id="pad-marks" title="Repères sur les boutons (vert, pâli, ✔) : activer / désactiver" style="' + (G.o.padMarks === false ? 'opacity:.45' : '') + '">🎯</button><button class="b' + (PROJ ? ' hidden' : '') + '" id="pad-words" title="' + (words ? 'Masquer les mots (icônes seules)' : 'Afficher les mots sur les boutons') + '">' + (words ? '🙈' : '👁') + '</button></span></div>';
   var cols = words ? 2 : (n <= 12 ? 3 : (n <= 20 ? 4 : 5));
   h += '<div class="padg" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr))">';
   each(G.list, function(c, i){
@@ -1807,12 +1832,17 @@ function padState(){
   if(!G){ return; }
   each($('g-pad').querySelectorAll('.padb'), function(b){
     var i = +b.getAttribute('data-i');
-    b.classList.toggle('done', !!G.found[i]);
-    b.classList.toggle('cur', i === G.target && G.phase !== 'idle');
+    var marks = G.o.padMarks !== false;
+    b.classList.toggle('done', marks && !!G.found[i]);
+    b.classList.toggle('cur', marks && i === G.target && G.phase !== 'idle');
   });
 }
 $('g-pad').addEventListener('click', function(e){
   if(!G){ return; }
+  if(closest(e.target, '#pad-marks')){
+    G.o.padMarks = G.o.padMarks === false; if(S.settings.lastOpts){ S.settings.lastOpts.padMarks = G.o.padMarks; } saveSettings();
+    renderPad(); toast(G.o.padMarks ? '🎯 Repères activés (vert, ✔)' : '🎯 Boutons neutres : aucun repère'); return;
+  }
   if(closest(e.target, '#pad-words')){ S.settings.padWords = !S.settings.padWords; saveSettings(); renderPad(); return; }
   var b = closest(e.target, '.padb'); if(!b || b.disabled){ return; }
   ac();
