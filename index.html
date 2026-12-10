@@ -1154,13 +1154,20 @@ function fixUrl(u){
 /* =========================================================
    MOTEUR DE RECHERCHE D'IMAGES & GIF
    ========================================================= */
+var LAST_HTTP = { status: 0, msg: '' };
+function cleanKey(k){ return String(k || '').replace(/[\s"'«»<>]/g, '').replace(/^api_key=/i, ''); }
 function getJSON(url, ok, fail){
   var x = new XMLHttpRequest();
   x.open('GET', url, true);
   x.timeout = 12000;
   x.onload = function(){
     if(x.status >= 200 && x.status < 300){ try{ ok(JSON.parse(x.responseText)); }catch(e){ fail('format'); } }
-    else { fail(x.status === 429 ? 'quota' : (x.status === 401 || x.status === 403 ? 'auth' : 'http')); }
+    else {
+      var detail = '';
+      try{ var j = JSON.parse(x.responseText); detail = (j.meta && (j.meta.msg || j.meta.error_code)) || j.message || ''; }catch(e2){}
+      LAST_HTTP = { status: x.status, msg: String(detail) };
+      fail(x.status === 429 ? 'quota' : (x.status === 401 || x.status === 403 ? 'auth' : 'http'));
+    }
   };
   x.onerror = function(){ fail('reseau'); };
   x.ontimeout = function(){ fail('delai'); };
@@ -1196,7 +1203,7 @@ function searchWikimedia(q, gif, offset, cb){
 }
 /* GIPHY : nécessite une clé gratuite (réglages ⚙️) — filtre « G » pour la classe */
 function searchGiphy(q, offset, cb){
-  var key = S.settings.giphyKey;
+  var key = cleanKey(S.settings.giphyKey);
   if(!key){ cb([], 'nokey'); return; }
   var u = 'https://api.giphy.com/v1/gifs/search?api_key=' + encodeURIComponent(key) + '&q=' + encodeURIComponent(q) + '&limit=24&offset=' + (offset || 0) + '&rating=g&lang=en';
   getJSON(u, function(d){
@@ -1280,7 +1287,7 @@ function runSearch(reset){
     if(!items.length && !PK.items.length){
       var msg = 'Aucun résultat. Essaie un autre mot (en anglais) ou une autre source.';
       if(err === 'nokey'){ msg = 'GIPHY demande une clé gratuite (2 minutes). Ajoute-la dans ⚙️ Réglages depuis l\'accueil. En attendant, l\'onglet 🎞 GIF animés marche sans clé.'; }
-      else if(err === 'auth'){ msg = 'Clé GIPHY refusée : vérifie-la dans ⚙️ Réglages.'; }
+      else if(err === 'auth'){ msg = 'GIPHY refuse la clé (erreur ' + LAST_HTTP.status + (LAST_HTTP.msg ? ' : ' + LAST_HTTP.msg : '') + '). Ouvre ⚙️ Réglages et utilise « Tester la clé » pour voir pourquoi.'; }
       else if(err === 'quota'){ msg = 'Trop de recherches d\'un coup : cette source demande une pause. Attends une minute ou change d\'onglet.'; }
       else if(err === 'reseau' || err === 'delai'){ msg = 'Pas de connexion à la source d\'images (réseau du collège ? filtrage ?). Tu peux importer une image, coller un lien ou mettre un emoji.'; }
       $('pk-res').innerHTML = '<div class="pk-msg">' + im('empty-sleep') + esc(msg) + '</div>';
@@ -1324,6 +1331,7 @@ document.addEventListener('paste', function(e){
 $('h-settings').onclick = function(){
   openModal('<div class="mh"><h2>⚙️ Réglages</h2><button class="b b-ico" data-close>✕</button></div>' +
     '<label class="fld"><span>Clé GIPHY (facultative, gratuite)</span><input class="inp" id="st-key" value="' + esc(S.settings.giphyKey) + '" placeholder="colle ta clé ici"></label>' +
+    '<div class="row"><button class="b b-sm b-violet" id="st-test">🧪 Tester la clé</button><span id="st-res" class="hint" style="flex:1;margin:0"></span></div>' +
     '<p class="hint">Pour l\'obtenir : crée un compte sur <b>developers.giphy.com</b> → « Create an App » → choisis « API » → copie la clé. La clé reste sur ton appareil, et les résultats sont filtrés en catégorie « G » (tout public).</p>' +
     '<label class="fld" style="margin-top:12px"><span>Bruitages pendant le jeu</span><div class="seg" id="st-sfx"><button data-v="1">🔔 Oui</button><button data-v="0">🔕 Non</button></div></label>' +
     '<h4>💾 Tes données</h4><p class="hint">Tes grilles sont enregistrées dans ce navigateur, sur cet appareil. Si tu vides les données du navigateur, elles disparaissent : sauvegarde-les avec « 💾 Tout sauvegarder », puis réimporte le fichier avec « 📥 Importer » sur un autre poste.</p>' +
@@ -1331,7 +1339,24 @@ $('h-settings').onclick = function(){
   var seg = $('st-sfx'), v = S.settings.sfx ? '1' : '0';
   each(seg.querySelectorAll('button'), function(b){ b.classList.toggle('on', b.getAttribute('data-v') === v); });
   seg.onclick = function(e){ var b = closest(e.target, 'button'); if(!b){ return; } v = b.getAttribute('data-v'); each(seg.querySelectorAll('button'), function(x){ x.classList.toggle('on', x === b); }); };
-  $('st-ok').onclick = function(){ S.settings.giphyKey = $('st-key').value.trim(); S.settings.sfx = v === '1'; saveSettings(); closeModal(); toast('✔ Réglages enregistrés'); };
+  $('st-test').onclick = function(){
+    var k = cleanKey($('st-key').value), out = $('st-res');
+    $('st-key').value = k;
+    if(!k){ out.textContent = 'Colle d\'abord ta clé.'; return; }
+    out.innerHTML = '<span class="spin" style="width:18px;height:18px;border-width:3px"></span> Test en cours…';
+    getJSON('https://api.giphy.com/v1/gifs/search?api_key=' + encodeURIComponent(k) + '&q=cat&limit=1&rating=g', function(){
+      out.innerHTML = '<b style="color:#1a9e6a">✔ La clé fonctionne.</b> Clique sur Valider.';
+    }, function(err){
+      var st = LAST_HTTP.status, m = LAST_HTTP.msg;
+      var why = err === 'reseau' || err === 'delai' ? 'GIPHY est injoignable depuis ce réseau (filtrage du collège ?). Essaie depuis chez toi.'
+        : err === 'quota' ? 'Clé valide, mais trop de recherches : attends une heure (limite des clés gratuites).'
+        : st === 401 ? 'Clé inconnue : elle est mal copiée, ou ce n\'est pas la clé API. Recopie la clé affichée sous ton app sur developers.giphy.com/dashboard.'
+        : st === 403 ? 'Clé reconnue mais interdite : c\'est sans doute une clé « SDK ». Crée une nouvelle app en choisissant « API » (pas SDK), puis copie sa clé.'
+        : 'Erreur ' + st + '.';
+      out.innerHTML = '<b style="color:#c2185b">✗ ' + esc(why) + '</b>' + (m ? '<br>Réponse de GIPHY : « ' + esc(m) + ' »' : '');
+    });
+  };
+  $('st-ok').onclick = function(){ S.settings.giphyKey = cleanKey($('st-key').value); S.settings.sfx = v === '1'; saveSettings(); closeModal(); toast('✔ Réglages enregistrés'); };
 };
 function keysHTML(){
   return '<div class="keys">' +
